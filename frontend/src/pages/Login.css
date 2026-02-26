@@ -1,0 +1,75 @@
+.login-container {
+    background-color: #d4d5d6;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.login-card {
+    background: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    border: 1px solid #f0f0f0;
+    padding: 48px;
+    width: 100%;
+    max-width: 380px;
+    border-bottom: 5px solid #1890ff;
+    transition: all 0.3s ease;
+}
+
+.login-header {
+    text-align: center;
+    margin-bottom: 40px;
+}
+
+.login-title {
+    font-size: 24px;
+    font-weight: 600;
+    color: #333;
+    margin: 0 0 8px 0;
+    letter-spacing: -0.5px;
+}
+
+.login-subtitle {
+    color: #8c8c8c;
+    font-size: 14px;
+    margin: 0;
+}
+
+.custom-input .ant-input,
+.custom-input .ant-input-password {
+    border-radius: 6px;
+    padding: 8px 12px;
+    background-color: #fafafa;
+    border-color: #d9d9d9;
+}
+
+.custom-input .ant-input:hover,
+.custom-input .ant-input:focus,
+.custom-input .ant-input-password:hover,
+.custom-input .ant-input-password:focus {
+    background-color: #fff;
+}
+
+.login-button {
+    height: 40px;
+    border-radius: 6px;
+    font-weight: 500;
+    font-size: 15px;
+    background: #1890ff;
+    /* Ant Design Primary Blue */
+    border-color: #1890ff;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.045);
+    transition: all 0.3s cubic-bezier(0.645, 0.045, 0.355, 1);
+}
+
+.login-button:hover {
+    background: #40a9ff;
+    border-color: #40a9ff;
+}
+
+.site-form-item-icon {
+    color: rgba(0, 0, 0, 0.25);
+}

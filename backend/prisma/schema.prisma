@@ -1,0 +1,418 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL")
+}
+
+// 2.1 Security (RBAC)
+model User {
+  id           String    @id @default(uuid()) @db.UniqueIdentifier
+  username     String    @unique @db.NVarChar(50)
+  fullName     String    @db.NVarChar(120)
+  email        String?   @db.NVarChar(120)
+  passwordHash String    @db.NVarChar(255)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @db.DateTime2
+  updatedAt    DateTime? @updatedAt @db.DateTime2
+  createdBy    String?   @db.UniqueIdentifier
+  updatedBy    String?   @db.UniqueIdentifier
+
+  roles         UserRole[]
+  refreshTokens RefreshToken[]
+  cashSessions  CashSession[]
+
+  // Relations for auditing (simplified, assumes app logic handles IDs mostly, but we can map if needed)
+  // For strict FKs on createdBy/updatedBy we would need self-relations, but requirements didn't explicitly demand strict FKs there, just columns.
+  // Keeping it simple as per schema.
+
+  @@map("Users")
+}
+
+model Role {
+  id          String  @id @default(uuid()) @db.UniqueIdentifier
+  name        String  @unique @db.NVarChar(50)
+  description String? @db.NVarChar(200)
+  isActive    Boolean @default(true)
+
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("Roles")
+}
+
+model Permission {
+  id          String  @id @default(uuid()) @db.UniqueIdentifier
+  code        String  @unique @db.NVarChar(80)
+  description String? @db.NVarChar(200)
+  module      String  @db.NVarChar(50)
+
+  roles RolePermission[]
+
+  @@map("Permissions")
+}
+
+model UserRole {
+  userId String @db.UniqueIdentifier
+  roleId String @db.UniqueIdentifier
+
+  user User @relation(fields: [userId], references: [id])
+  role Role @relation(fields: [roleId], references: [id])
+
+  @@id([userId, roleId])
+  @@map("UserRoles")
+}
+
+model RolePermission {
+  roleId       String @db.UniqueIdentifier
+  permissionId String @db.UniqueIdentifier
+
+  role       Role       @relation(fields: [roleId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([roleId, permissionId])
+  @@map("RolePermissions")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.UniqueIdentifier
+  userId    String    @db.UniqueIdentifier
+  tokenHash String    @db.NVarChar(255)
+  expiresAt DateTime  @db.DateTime2
+  revokedAt DateTime? @db.DateTime2
+  createdAt DateTime  @default(now()) @db.DateTime2
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("RefreshTokens")
+}
+
+// 2.2 Catalogs
+model Category {
+  id       String  @id @default(uuid()) @db.UniqueIdentifier
+  name     String  @unique @db.NVarChar(80)
+  isActive Boolean @default(true)
+
+  products Product[]
+
+  @@map("Categories")
+}
+
+model Warehouse {
+  id       String  @id @default(uuid()) @db.UniqueIdentifier
+  name     String  @unique @db.NVarChar(80)
+  address  String? @db.NVarChar(200)
+  isActive Boolean @default(true)
+
+  stocks          ProductStock[]
+  purchases       Purchase[]
+  purchaseOrders  PurchaseOrder[] @relation("WarehousePurchaseOrders")
+  sales           Sale[]
+  invoiceSequence InvoiceSequence?
+  cashSessions    CashSession[]
+
+  @@map("Warehouses")
+}
+
+model Product {
+  id          String    @id @default(uuid()) @db.UniqueIdentifier
+  sku         String    @unique @db.NVarChar(50)
+  barcode     String?   @db.NVarChar(60)
+  name        String    @db.NVarChar(160)
+  description String?   @db.NVarChar(400)
+  categoryId  String?   @db.UniqueIdentifier
+  unit        String    @default("UND") @db.NVarChar(30)
+  cost        Decimal   @default(0) @db.Decimal(18, 2)
+  price       Decimal   @default(0) @db.Decimal(18, 2)
+  taxRate     Decimal   @default(0) @db.Decimal(5, 2)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @db.DateTime2
+  updatedAt   DateTime? @updatedAt @db.DateTime2
+  createdBy   String?   @db.UniqueIdentifier
+  updatedBy   String?   @db.UniqueIdentifier
+
+  category        Category?                 @relation(fields: [categoryId], references: [id])
+  stocks          ProductStock[]
+  movementDetails InventoryMovementDetail[]
+  purchaseDetails PurchaseDetail[]
+  purchaseOrderDetails PurchaseOrderDetail[]
+  saleDetails     SaleDetail[]
+
+  @@index([sku])
+  @@index([name])
+  @@map("Products")
+}
+
+model ProductStock {
+  productId   String  @db.UniqueIdentifier
+  warehouseId String  @db.UniqueIdentifier
+  qty         Decimal @default(0) @db.Decimal(18, 2)
+  minQty      Decimal @default(0) @db.Decimal(18, 2)
+
+  product   Product   @relation(fields: [productId], references: [id])
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
+
+  @@id([productId, warehouseId])
+  @@index([warehouseId])
+  @@map("ProductStocks")
+}
+
+// 2.3 Inventory
+model InventoryMovement {
+  id              String   @id @default(uuid()) @db.UniqueIdentifier
+  movementType    String   @db.NVarChar(20) // IN, OUT, ADJUST, TRANSFER
+  referenceType   String   @db.NVarChar(20) // PURCHASE, SALE, MANUAL, TRANSFER
+  referenceId     String?  @db.UniqueIdentifier
+  fromWarehouseId String?  @db.UniqueIdentifier
+  toWarehouseId   String?  @db.UniqueIdentifier
+  notes           String?  @db.NVarChar(300)
+  createdAt       DateTime @default(now()) @db.DateTime2
+  createdBy       String   @db.UniqueIdentifier
+
+  details InventoryMovementDetail[]
+
+  @@map("InventoryMovements")
+}
+
+model InventoryMovementDetail {
+  id         String  @id @default(uuid()) @db.UniqueIdentifier
+  movementId String  @db.UniqueIdentifier
+  productId  String  @db.UniqueIdentifier
+  qty        Decimal @db.Decimal(18, 2)
+  cost       Decimal @default(0) @db.Decimal(18, 2)
+
+  movement InventoryMovement @relation(fields: [movementId], references: [id])
+  product  Product           @relation(fields: [productId], references: [id])
+
+  @@map("InventoryMovementDetails")
+}
+
+// 2.4 Purchases
+model Supplier {
+  id       String  @id @default(uuid()) @db.UniqueIdentifier
+  name     String  @db.NVarChar(160)
+  phone    String? @db.NVarChar(30)
+  email    String? @db.NVarChar(120)
+  address  String? @db.NVarChar(200)
+  isActive Boolean @default(true)
+
+  purchases       Purchase[]
+  purchaseOrders  PurchaseOrder[] @relation("SupplierPurchaseOrders")
+
+  @@map("Suppliers")
+}
+
+model Purchase {
+  id            String   @id @default(uuid()) @db.UniqueIdentifier
+  supplierId    String?  @db.UniqueIdentifier
+  warehouseId   String   @db.UniqueIdentifier
+  status        String   @default("DRAFT") @db.NVarChar(20) // DRAFT, CONFIRMED, CANCELED
+  subtotal      Decimal  @default(0) @db.Decimal(18, 2)
+  discountTotal Decimal  @default(0) @db.Decimal(18, 2)
+  taxTotal      Decimal  @default(0) @db.Decimal(18, 2)
+  total         Decimal  @default(0) @db.Decimal(18, 2)
+  invoiceNumber String?  @db.NVarChar(50)
+  purchasedAt   DateTime @default(now()) @db.DateTime2
+  createdAt     DateTime @default(now()) @db.DateTime2
+  createdBy     String   @db.UniqueIdentifier
+
+  supplier  Supplier?        @relation(fields: [supplierId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  warehouse Warehouse        @relation(fields: [warehouseId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  details   PurchaseDetail[]
+
+  @@map("Purchases")
+}
+
+model PurchaseDetail {
+  id         String  @id @default(uuid()) @db.UniqueIdentifier
+  purchaseId String  @db.UniqueIdentifier
+  productId  String  @db.UniqueIdentifier
+  qty        Decimal @db.Decimal(18, 2)
+  unitCost   Decimal @db.Decimal(18, 2)
+  discount   Decimal @default(0) @db.Decimal(18, 2)
+  taxRate    Decimal @default(0) @db.Decimal(5, 2)
+  lineTotal  Decimal @db.Decimal(18, 2)
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id])
+  product  Product  @relation(fields: [productId], references: [id])
+
+  @@map("PurchaseDetails")
+}
+
+model PurchaseOrder {
+  id            String   @id @default(uuid()) @db.UniqueIdentifier
+  supplierId    String?  @db.UniqueIdentifier
+  warehouseId   String?  @db.UniqueIdentifier
+  status        String   @default("DRAFT") @db.NVarChar(20) // DRAFT, COMPLETED, CANCELED
+  expectedDate  DateTime? @db.DateTime2
+  notes         String?  @db.NVarChar(500)
+  subtotal      Decimal  @default(0) @db.Decimal(18, 2)
+  taxTotal      Decimal  @default(0) @db.Decimal(18, 2)
+  total         Decimal  @default(0) @db.Decimal(18, 2)
+  createdAt     DateTime @default(now()) @db.DateTime2
+  updatedAt     DateTime @updatedAt @db.DateTime2
+  createdBy     String   @db.UniqueIdentifier
+
+  supplier  Supplier?        @relation("SupplierPurchaseOrders", fields: [supplierId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  warehouse Warehouse?       @relation("WarehousePurchaseOrders", fields: [warehouseId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  details   PurchaseOrderDetail[]
+
+  @@map("PurchaseOrders")
+}
+
+model PurchaseOrderDetail {
+  id              String  @id @default(uuid()) @db.UniqueIdentifier
+  purchaseOrderId String  @db.UniqueIdentifier
+  productId       String  @db.UniqueIdentifier
+  qty             Decimal @db.Decimal(18, 2)
+  unitCost        Decimal @db.Decimal(18, 2)
+  lineTotal       Decimal @db.Decimal(18, 2)
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product       Product       @relation(fields: [productId], references: [id])
+
+  @@map("PurchaseOrderDetails")
+}
+
+// 2.5 Sales + Invoicing
+model InvoiceSequence {
+  warehouseId String @id @db.UniqueIdentifier
+  nextNumber  BigInt @default(1)
+  prefix      String @default("F") @db.NVarChar(10)
+  padding     Int    @default(8)
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@map("InvoiceSequences")
+}
+
+model Sale {
+  id            String   @id @default(uuid()) @db.UniqueIdentifier
+  warehouseId   String   @db.UniqueIdentifier
+  cashSessionId String   @db.UniqueIdentifier
+  customerId    String?  @db.UniqueIdentifier
+  invoiceNumber String   @unique @db.NVarChar(30)
+  status        String   @default("COMPLETED") @db.NVarChar(20) // COMPLETED, VOID
+  subtotal      Decimal  @default(0) @db.Decimal(18, 2)
+  discountTotal Decimal  @default(0) @db.Decimal(18, 2)
+  taxTotal      Decimal  @default(0) @db.Decimal(18, 2)
+  total         Decimal  @default(0) @db.Decimal(18, 2)
+  notes         String?  @db.NVarChar(300)
+  updatedAt     DateTime @updatedAt @db.DateTime2
+  paymentMethod String   @default("CASH") @db.NVarChar(20) // CASH, CARD, MIXED, CREDIT
+  soldAt        DateTime @default(now()) @db.DateTime2
+  createdAt     DateTime @default(now()) @db.DateTime2
+  createdBy     String   @db.UniqueIdentifier
+
+  warehouse   Warehouse    @relation(fields: [warehouseId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cashSession CashSession  @relation(fields: [cashSessionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  customer    Customer?    @relation(fields: [customerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  details     SaleDetail[]
+  payments    Payment[]
+
+  @@map("Sales")
+}
+
+model Payment {
+  id            String   @id @default(uuid()) @db.UniqueIdentifier
+  saleId        String   @db.UniqueIdentifier
+  amount        Decimal  @db.Decimal(18, 2)
+  method        String   @db.NVarChar(20) // CASH, CARD, TRANSFER, CHECK
+  reference     String?  @db.NVarChar(100)
+  notes         String?  @db.NVarChar(255)
+  paymentDate   DateTime @default(now()) @db.DateTime2
+  createdAt     DateTime @default(now()) @db.DateTime2
+  createdBy     String   @db.UniqueIdentifier
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("Payments")
+}
+
+model SaleDetail {
+  id        String  @id @default(uuid()) @db.UniqueIdentifier
+  saleId    String  @db.UniqueIdentifier
+  productId String  @db.UniqueIdentifier
+  qty       Decimal @db.Decimal(18, 2)
+  unitPrice Decimal @db.Decimal(18, 2)
+  discount  Decimal @default(0) @db.Decimal(18, 2)
+  taxRate   Decimal @default(0) @db.Decimal(5, 2)
+  lineTotal Decimal @db.Decimal(18, 2)
+
+  sale    Sale    @relation(fields: [saleId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("SaleDetails")
+}
+
+// 2.6 Payments
+
+// 2.6 Cash
+model CashSession {
+  id                   String    @id @default(uuid()) @db.UniqueIdentifier
+  userId               String    @db.UniqueIdentifier
+  warehouseId          String    @db.UniqueIdentifier
+  openedAt             DateTime  @default(now()) @db.DateTime2
+  closedAt             DateTime? @db.DateTime2
+  openingAmount        Decimal   @default(0) @db.Decimal(18, 2)
+  closingAmountCounted Decimal?  @db.Decimal(18, 2)
+  expectedCash         Decimal?  @db.Decimal(18, 2)
+  difference           Decimal?  @db.Decimal(18, 2)
+  status               String    @default("OPEN") @db.NVarChar(20) // OPEN, CLOSED
+
+  user      User           @relation(fields: [userId], references: [id])
+  warehouse Warehouse      @relation(fields: [warehouseId], references: [id])
+  sales     Sale[]
+  movements CashMovement[]
+
+  @@map("CashSessions")
+}
+
+model CashMovement {
+  id            String   @id @default(uuid()) @db.UniqueIdentifier
+  cashSessionId String   @db.UniqueIdentifier
+  type          String   @db.NVarChar(20) // IN, OUT
+  amount        Decimal  @db.Decimal(18, 2)
+  reason        String   @db.NVarChar(200)
+  createdAt     DateTime @default(now()) @db.DateTime2
+  createdBy     String   @db.UniqueIdentifier
+
+  cashSession CashSession @relation(fields: [cashSessionId], references: [id])
+
+  @@map("CashMovements")
+}
+
+// 3.0 Settings
+model Organization {
+  id          String   @id @default(uuid()) @db.UniqueIdentifier
+  name        String   @default("My Company") @db.NVarChar(120)
+  address     String?  @db.NVarChar(200)
+  phone       String?  @db.NVarChar(50)
+  email       String?  @db.NVarChar(120)
+  website     String?  @db.NVarChar(120)
+  taxId       String?  @db.NVarChar(50) // RNC or Tax ID
+  logoUrl     String?  @db.NVarChar(255)
+  footerMessage String? @db.NVarChar(200) @default("Thank you for your business!")
+  lowStockThreshold Int @default(10)
+  updatedAt   DateTime @updatedAt @db.DateTime2
+
+  @@map("Organizations")
+}
+
+// 4.0 CRM
+model Customer {
+  id        String   @id @default(uuid()) @db.UniqueIdentifier
+  name      String   @db.NVarChar(160)
+  phone     String?  @db.NVarChar(30)
+  email     String?  @db.NVarChar(120)
+  address   String?  @db.NVarChar(255)
+  taxId     String?  @db.NVarChar(50) // RNC/Cedula
+  createdAt DateTime @default(now()) @db.DateTime2
+  updatedAt DateTime @updatedAt @db.DateTime2
+  
+  sales     Sale[]
+
+  @@map("Customers")
+}

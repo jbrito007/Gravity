@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@media print {
+    /* Hide Sidebar and Header (Ant Design Layout components) */
+    .ant-layout-sider,
+    .ant-layout-header,
+    .ant-btn,
+    /* Hide buttons */
+    .ant-picker,
+    /* Hide date pickers */
+    .ant-tabs-nav
+
+    /* Hide tab navigation */
+        {
+        display: none !important;
+    }
+
+    /* Reset layout margins/padding for print */
+    .ant-layout-content {
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    /* Ensure tables print fully */
+    .ant-table {
+        width: 100% !important;
+    }
+
+    /* Show print specific elements - FORCE override */
+    .print-only {
+        display: block !important;
+        visibility: visible !important;
+    }
+
+    .print\:block {
+        display: block !important;
+    }
+
+    /* Ensure correct text color */
+    * {
+        color: black !important;
+        -webkit-print-color-adjust: exact !important;
+    }
+
+    /* Modal Printing Optimization - Robust Approach */
+    body * {
+        visibility: hidden;
+    }
+
+    .print-section,
+    .print-section * {
+        visibility: visible;
+    }
+
+    .print-section {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white;
+        z-index: 9999;
+    }
+
+    /* Hide modal UI elements */
+    .ant-modal-mask,
+    .ant-modal-footer,
+    .ant-modal-close,
+    .ant-modal-header {
+        display: none !important;
+    }
+
+    .ant-modal-content {
+        box-shadow: none !important;
+        padding: 0 !important;
+    }
+}
